@@ -1,0 +1,151 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Codex 用量 · 托盘原型</title>
+<style>
+:root{color-scheme:dark;font:14px "Segoe UI","Microsoft YaHei",sans-serif;background:#11211e;color:#f1f5ed;--muted:#adc1b6;--line:#334942;--mint:#a7ebc1;--amber:#ffd48e}
+*{box-sizing:border-box} body{margin:0;min-height:100dvh;display:grid;place-items:center;padding:24px 16px 72px;background:radial-gradient(ellipse at 76% 18%,#25433b,transparent 68%)} [hidden]{display:none!important}
+.stage{width:min(100%,420px);margin-inline:auto}.demo{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:12px;color:var(--muted);font-size:12px}
+button,select,summary,a{font:inherit}button,select{background:#233a33;color:inherit;border:1px solid var(--line);border-radius:7px;padding:7px 10px}button,summary,select{cursor:pointer}button:hover,select:hover{background:#2d473e}:focus-visible{outline:2px solid var(--mint);outline-offset:3px}a{color:var(--mint);text-underline-offset:4px}
+.panel{position:relative;background:#182b25;border:1px solid #476359;border-radius:17px;box-shadow:0 28px 70px #0715109c;overflow:hidden}
+header,section,footer{padding:18px 22px}header,footer,.row,.metric,.meter-label{display:flex;align-items:center;justify-content:space-between;gap:12px}header{border-bottom:1px solid var(--line)}h1,h2,p{margin:0}h1{font-size:20px;font-weight:650}h2{font-size:13px;font-weight:600;color:var(--muted)}section+section,footer{border-top:1px solid var(--line)}.meter{margin-top:15px}.meter-label{margin-bottom:7px}strong,b,time{font-variant-numeric:tabular-nums}small,.muted{color:var(--muted)}.track{height:6px;background:#324940;border-radius:3px;overflow:hidden}.fill{display:block;height:100%;background:var(--mint);border-radius:3px}.low{color:var(--amber)}.low .fill{background:var(--amber)}.reset{display:block;margin-top:6px;font-size:12px}.metric strong{font-size:25px;letter-spacing:-.025em}.metric strong.unavailable{font-size:14px;color:var(--muted)}details{margin-top:10px;color:var(--muted)}summary{width:max-content;color:var(--mint)}dl{margin:12px 0 0;display:grid;grid-template-columns:1fr auto;gap:8px}dd{margin:0;color:#f1f5ed;font-variant-numeric:tabular-nums}footer{font-size:12px;flex-wrap:wrap}#status{margin:0;padding:9px 22px;background:#493b28;color:#ffe3b7}#settings{position:absolute;z-index:2;right:12px;top:62px;padding:12px;background:#243d34;border:1px solid #547166;border-radius:10px;box-shadow:0 12px 28px #071510a6}#settings label{display:block;padding:6px 0}#settings input{accent-color:var(--mint)}#settings button{width:100%;margin-top:8px;text-align:left}
+.taskbar{position:fixed;bottom:0;left:0;right:0;background:#10211c;border-top:1px solid #365047;display:flex;justify-content:flex-end;align-items:center;padding:8px max(16px,calc((100vw - 420px)/2));gap:10px}.taskbar button{color:var(--mint);white-space:nowrap}.taskbar time{font-size:12px}@media(max-width:360px){header,section,footer{padding-inline:15px}.demo{flex-wrap:wrap}}
+:root{--text:#f1f5ed;--surface:#182b25;--caption:#1e342c;--desktop:#11211e;--glow:#25433b;--bar:#10211c;--button:#233a33;--hover:#2d473e;--outline:#476359;--track:#324940;--warning-bg:#493b28;--warning-text:#ffe3b7;--pinned:#325b49}
+:root[data-theme="light"]{color-scheme:light;--text:#182b25;--surface:#f7faf6;--caption:#e5efe7;--desktop:#dce9e2;--glow:#f6faf4;--bar:#dce9e2;--button:#eaf2eb;--hover:#d8e9de;--muted:#486358;--line:#cbdcd1;--mint:#246446;--outline:#a4bfb1;--track:#d9e6de;--amber:#8a570d;--warning-bg:#f6e9cf;--warning-text:#603d0c;--pinned:#c7e5d2}
+:root{background:var(--desktop);color:var(--text)}body{background:radial-gradient(ellipse at 76% 18%,var(--glow),transparent 68%)}.stage{position:relative}
+.panel,.other-window{background:var(--surface);border-color:var(--outline);box-shadow:0 20px 50px #10271d45}.panel.pinned{z-index:3}
+button,select{background:var(--button)}button:hover,select:hover{background:var(--hover)}.track{background:var(--track)}dd{color:var(--text)}#status{background:var(--warning-bg);color:var(--warning-text)}
+.caption{background:var(--caption);padding:0 0 0 14px;gap:4px}.caption h1{font-size:14px;font-weight:600;display:flex;align-items:center;gap:9px}.caption img{width:17px;height:17px}.caption-actions{display:flex}
+.caption button{display:grid;place-items:center;width:46px;height:38px;border:0;border-radius:0;background:transparent;position:relative}.caption button:hover{background:var(--hover)}.caption button:focus-visible{outline-offset:-3px}.caption #pin[aria-pressed="true"]{background:var(--pinned);color:var(--mint)}.caption #close:hover{background:#ab262e;color:#fff;font-weight:600}.caption #close{font-size:20px}
+.pin-mark{position:relative;display:block;width:12px;height:13px;transform:rotate(35deg)}.pin-mark::before{content:"";position:absolute;inset:0 2px 5px;border:1.5px solid currentColor;border-radius:1px 1px 3px 3px}.pin-mark::after{content:"";position:absolute;left:5px;bottom:0;width:1.5px;height:5px;background:currentColor}.caption #pin[aria-pressed="true"] .pin-mark{transform:none}.caption #pin[aria-pressed="true"] .pin-mark::before{background:currentColor}
+.quota-head{display:flex;justify-content:space-between;align-items:center;gap:8px}.demo{flex-wrap:wrap}
+.taskbar{z-index:10;background:var(--bar);border-color:var(--outline)}.taskbar button img{width:16px;height:16px;vertical-align:middle;margin-right:4px}.taskbar .arrow{padding-inline:7px}
+#settings{position:absolute;top:auto;right:max(16px,calc((100vw - 420px)/2));bottom:calc(100% + 8px);z-index:11;background:var(--surface);border-color:var(--outline);min-width:208px}.taskbar #settings button{color:var(--text)}
+.other-window{position:absolute;z-index:2;top:38%;right:0;width:min(230px,65%);border:1px solid var(--outline);border-radius:10px;padding:0 0 16px}.other-window header{padding:5px 8px 5px 12px;background:var(--caption);border-radius:10px 10px 0 0}.other-window p{padding:12px;color:var(--muted);font-size:12px}
+</style>
+<main class="stage">
+  <div class="demo">
+    <label>模拟系统主题 <select id="systemTheme"><option value="system">跟随浏览器</option><option value="light">浅色</option><option value="dark">深色</option></select></label>
+    <button id="showOther" type="button" aria-expanded="false" aria-controls="otherWindow">打开示例窗口</button>
+    <label>预览状态 <select id="state"><option value="normal">正常</option><option value="low">低额度</option><option value="offline">离线</option><option value="missing">余额暂不可用</option><option value="partial">Token 统计不完整</option><option value="zero">零余额</option></select></label>
+  </div>
+  <article class="panel" id="panel" aria-labelledby="title">
+    <header class="caption"><h1 id="title"><img src="../src/CodexUsage/Assets/App.ico" alt="">Codex 用量</h1><div class="caption-actions"><button id="pin" aria-label="置顶窗口" aria-pressed="false" title="置顶窗口"><span class="pin-mark" aria-hidden="true"></span></button><button id="close" aria-label="收回托盘" title="收回托盘">×</button></div></header>
+    <p id="status" role="status" hidden></p>
+    <section aria-labelledby="quota">
+      <div class="quota-head"><h2 id="quota">订阅剩余量</h2><button id="refresh">刷新</button></div>
+      <div class="meter" id="shortMeter"><div class="meter-label"><span>5 小时</span><strong id="shortValue">68%</strong></div><div class="track" id="shortTrack" role="progressbar" aria-label="5 小时窗口剩余量" aria-valuenow="68"><span class="fill" id="shortFill" style="width:68%"></span></div><small class="reset">今天 19:20 重置</small></div>
+      <div class="meter"><div class="meter-label"><span>每周</span><strong>43%</strong></div><div class="track" role="progressbar" aria-label="每周窗口剩余量" aria-valuenow="43"><span class="fill" style="width:43%"></span></div><small class="reset">周日 09:00 重置</small></div>
+    </section>
+    <section class="metric"><h2>Credits 余额</h2><strong id="credits">240</strong></section>
+    <section><div class="metric"><div><h2>本机今日 tokens</h2><small id="partial" hidden>统计不完整</small></div><strong>382,610</strong></div>
+      <details><summary>Token 明细</summary><dl><dt>输入</dt><dd>342,780</dd><dt>其中缓存输入</dt><dd>268,400</dd><dt>输出</dt><dd>39,830</dd></dl></details>
+    </section>
+    <footer><span class="muted" id="updated" role="status">上次更新 今天 17:42</span><a href="https://chatgpt.com/codex/settings/usage" target="_blank" rel="noopener">打开官方用量页 ↗</a></footer>
+  </article>
+  <article class="other-window" id="otherWindow" aria-label="示例窗口" hidden>
+    <header><strong>示例窗口</strong><button id="closeOther" aria-label="关闭示例窗口">×</button></header>
+    <p>用于对比置顶前后的窗口层级。</p>
+  </article>
+</main>
+<div class="taskbar">
+  <button id="tray" aria-controls="panel" aria-expanded="true"><img src="../src/CodexUsage/Assets/Tray.ico" alt="">Codex 用量</button>
+  <button id="options" class="arrow" aria-label="打开托盘菜单" aria-expanded="false" aria-controls="settings">⌃</button>
+  <div id="settings" aria-label="托盘菜单" hidden>
+    <label><input type="checkbox" id="followTheme" checked> 跟随系统主题</label>
+    <label><input type="checkbox" id="alerts" checked> 低额度提醒</label>
+    <label><input type="checkbox"> 登录 Windows 时启动</label>
+    <button id="exit">退出预览并重置置顶</button>
+  </div>
+  <time>17:42</time>
+</div>
+<script>
+const byId = id => document.getElementById(id);
+const panel = byId('panel');
+const tray = byId('tray');
+const options = byId('options');
+const settings = byId('settings');
+const state = byId('state');
+const status = byId('status');
+const refresh = byId('refresh');
+const pin = byId('pin');
+const systemTheme = byId('systemTheme');
+const followTheme = byId('followTheme');
+const darkMode = matchMedia('(prefers-color-scheme: dark)');
+try { followTheme.checked = localStorage.getItem('prototype.followTheme') !== 'false'; } catch {}
+function applyTheme() {
+  const system = systemTheme.value === 'system' ? (darkMode.matches ? 'dark' : 'light') : systemTheme.value;
+  document.documentElement.dataset.theme = followTheme.checked ? system : 'dark';
+}
+function setPinned(pinned) {
+  panel.classList.toggle('pinned', pinned);
+  pin.setAttribute('aria-pressed', String(pinned));
+  const label = pinned ? '取消置顶' : '置顶窗口';
+  pin.setAttribute('aria-label', label);
+  pin.title = label;
+}
+function showOtherWindow(visible) {
+  byId('otherWindow').hidden = !visible;
+  byId('showOther').setAttribute('aria-expanded', String(visible));
+  byId('showOther').textContent = visible ? '关闭示例窗口' : '打开示例窗口';
+}
+function showSettings(open) {
+  settings.hidden = !open;
+  options.setAttribute('aria-expanded', String(open));
+}
+function showPanel(open) {
+  panel.hidden = !open;
+  tray.setAttribute('aria-expanded', String(open));
+  if (!open) showSettings(false);
+}
+function render() {
+  const mode = state.value;
+  const low = mode === 'low';
+  const offline = mode === 'offline';
+  const percentage = low ? 18 : 68;
+  byId('shortMeter').classList.toggle('low', low);
+  byId('shortValue').textContent = percentage + '%';
+  byId('shortTrack').setAttribute('aria-valuenow', percentage);
+  byId('shortFill').style.width = percentage + '%';
+  const credits = byId('credits');
+  credits.textContent = mode === 'missing' ? '暂不可用' : mode === 'zero' ? '0' : '240';
+  credits.classList.toggle('unavailable', mode === 'missing');
+  byId('partial').hidden = mode !== 'partial';
+  status.textContent = offline ? '连接失败，正在显示上次获取的数据。' : low && byId('alerts').checked ? '提醒预览：5 小时窗口剩余 18%。' : '';
+  status.hidden = !status.textContent;
+  byId('updated').textContent = '上次更新 今天 17:42';
+}
+state.addEventListener('change', () => { showPanel(true); render(); });
+byId('alerts').addEventListener('change', render);
+options.addEventListener('click', () => showSettings(settings.hidden));
+tray.addEventListener('click', () => { showSettings(false); showPanel(panel.hidden); });
+tray.addEventListener('contextmenu', event => { event.preventDefault(); showSettings(settings.hidden); });
+pin.addEventListener('click', () => setPinned(pin.getAttribute('aria-pressed') !== 'true'));
+byId('close').addEventListener('click', () => { showPanel(false); tray.focus(); });
+byId('exit').addEventListener('click', () => { setPinned(false); showPanel(false); tray.focus(); });
+byId('showOther').addEventListener('click', () => showOtherWindow(byId('otherWindow').hidden));
+byId('closeOther').addEventListener('click', () => { showOtherWindow(false); byId('showOther').focus(); });
+systemTheme.addEventListener('change', applyTheme);
+darkMode.addEventListener('change', applyTheme);
+followTheme.addEventListener('change', () => {
+  try { localStorage.setItem('prototype.followTheme', String(followTheme.checked)); } catch {}
+  applyTheme();
+});
+applyTheme();
+document.addEventListener('keydown', event => {
+  if (event.key === 'Escape' && !settings.hidden) { showSettings(false); options.focus(); }
+  else if (event.key === 'Escape' && !panel.hidden) { showPanel(false); tray.focus(); }
+});
+refresh.addEventListener('click', () => {
+  refresh.disabled = true;
+  refresh.textContent = '刷新中';
+  setTimeout(() => {
+    refresh.disabled = false;
+    refresh.textContent = '刷新';
+    render();
+    if (state.value !== 'offline') byId('updated').textContent = '上次更新 刚刚';
+  }, 350);
+});
+</script>
+</html>
