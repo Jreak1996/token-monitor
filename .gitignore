@@ -1,0 +1,5 @@
+.build-sdk/
+**/bin/
+**/obj/
+dist/
+work/
