@@ -1,9 +1,14 @@
 using System.Text.Json;
 
-internal record QuotaWindow(string Bucket, string Slot, int Minutes, int Remaining, DateTimeOffset? Reset);
+internal record QuotaWindow(string Bucket, string Slot, int Minutes, int Remaining, DateTimeOffset? Reset)
+{
+    public bool IsLow => Remaining <= 20;
+}
 
 internal record AccountUsage(List<QuotaWindow> Windows, string? Credits)
 {
+    public bool HasLowQuota => Windows.Any(window => window.IsLow);
+
     public static AccountUsage Parse(JsonElement reply)
     {
         var windows = new List<QuotaWindow>();

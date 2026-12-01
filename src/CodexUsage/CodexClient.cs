@@ -3,7 +3,7 @@ using System.Text.Json;
 
 internal static class CodexClient
 {
-    public static async Task<AccountUsage> ReadAsync()
+    public static async Task<AccountUsage> ReadAsync(Action<string?> identifyPool)
     {
         using var timeout = new CancellationTokenSource(TimeSpan.FromSeconds(20));
         var start = new ProcessStartInfo(ResolveExecutable(), "app-server --listen stdio://")
@@ -31,7 +31,11 @@ internal static class CodexClient
             var account = await Receive(2);
             if (!account.TryGetProperty("account", out var value) || value.ValueKind == JsonValueKind.Null ||
                 value.TryGetProperty("type", out var kind) && kind.GetString() == "apiKey")
+            {
+                identifyPool(null);
                 throw new InvalidOperationException("请先在 Codex CLI 中登录 ChatGPT 账号。");
+            }
+            identifyPool(CreditsDay.PoolKey(value));
             await Send(new { id = 3, method = "account/rateLimits/read" });
             return AccountUsage.Parse(await Receive(3));
         }

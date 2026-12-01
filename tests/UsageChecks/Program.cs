@@ -15,6 +15,20 @@ using var multiple = JsonDocument.Parse("""
 if (!AccountUsage.Parse(multiple.RootElement).Windows.Select(w => w.Remaining).SequenceEqual([55, 25]))
     throw new Exception("The compatibility bucket must not duplicate the newer multi-bucket view.");
 
+foreach (var (usedPercent, expectedWarning) in new[] { (79, false), (80, true), (100, true) })
+{
+    using var quota = JsonDocument.Parse($$"""
+    {"rateLimitsByLimitId": {
+        "codex": {"primary": {"usedPercent": 10} },
+        "special": {"secondary": {"usedPercent": {{usedPercent}}} }
+    } }
+    """);
+    if (AccountUsage.Parse(quota.RootElement).HasLowQuota != expectedWarning)
+        throw new Exception($"An account with a least-remaining window of {100 - usedPercent}% must report low quota as {expectedWarning}.");
+}
+if (AccountUsage.Parse(missing.RootElement).HasLowQuota)
+    throw new Exception("An account with no subscription windows must not report low quota.");
+
 var directory = Directory.CreateTempSubdirectory();
 try
 {
@@ -55,6 +69,34 @@ if (args.Contains("--check-installed-codex"))
     Console.WriteLine("Codex resolves from the standard Windows launch environment.");
 }
 Console.WriteLine("Usage checks passed.");
+
+var start = new DateTimeOffset(2026, 11, 28, 8, 0, 0, TimeSpan.FromHours(8));
+var day = CreditsDay.Observe(null, start, 100.25m);
+if (day.HasEstimate) throw new Exception("The first sample only establishes a baseline.");
+day = CreditsDay.Observe(day, start.AddMinutes(5), 90.20m);
+day = CreditsDay.Observe(day, start.AddMinutes(10), 120m);
+day = JsonSerializer.Deserialize<CreditsDay>(JsonSerializer.Serialize(day))!;
+day = CreditsDay.Observe(day, start.AddMinutes(15), 119.80m);
+if (day.Estimate != 10.25m || day.First != start || !day.HasEstimate)
+    throw new Exception("Credits must accumulate observed drops and survive serialization.");
+var tomorrow = CreditsDay.Observe(day, start.AddDays(1), 0m);
+if (tomorrow.HasEstimate || tomorrow.Estimate != 0 || tomorrow.LastBalance != 0)
+    throw new Exception("A new local day must begin with a fresh baseline.");
+if (!CreditsDay.Observe(tomorrow, tomorrow.First.AddMinutes(1), 0m).HasEstimate ||
+    CreditsDay.ParseBalance("不限额") is not null || CreditsDay.ParseBalance("-0.125") != -0.125m)
+    throw new Exception("Zero and negative balances are numeric; unlimited is not.");
+using var personal = JsonDocument.Parse("""{"type":"chatgpt","email":"sample@example.test","planType":"pro"}""");
+using var workspace = JsonDocument.Parse("""{"type":"chatgpt","email":"sample@example.test","planType":"business"}""");
+var key = CreditsDay.PoolKey(personal.RootElement);
+if (key is null || key.Contains("example", StringComparison.Ordinal) || CreditsDay.PoolKey(workspace.RootElement) is not null)
+    throw new Exception("Only identifiable pools may be tracked and stored keys must omit email text.");
+Console.WriteLine("Daily Credits checks passed.");
+if (args.Contains("--check-credits-pool"))
+{
+    string? activePool = null;
+    var usage = await CodexClient.ReadAsync(identity => activePool = identity);
+    Console.WriteLine($"Personal pool identified: {activePool is not null}. Numeric balance available: {CreditsDay.ParseBalance(usage.Credits) is not null}.");
+}
 
 static string Event(string timestamp, int input, int cached, int output) => JsonSerializer.Serialize(new
 {

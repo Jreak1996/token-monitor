@@ -8,5 +8,6 @@
   <ItemGroup>
     <Compile Include="../../src/CodexUsage/UsageData.cs" Link="UsageData.cs" />
     <Compile Include="../../src/CodexUsage/CodexClient.cs" Link="CodexClient.cs" />
+    <Compile Include="../../src/CodexUsage/CreditsDay.cs" Link="CreditsDay.cs" />
   </ItemGroup>
 </Project>

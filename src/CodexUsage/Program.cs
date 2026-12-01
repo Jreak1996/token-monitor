@@ -1,5 +1,7 @@
 using Microsoft.Win32;
 using System.Diagnostics;
+using System.Globalization;
+using System.Text.Json;
 
 internal static class Program
 {
@@ -20,6 +22,7 @@ internal sealed class TrayApp : ApplicationContext
     private readonly NotifyIcon icon;
     private readonly Icon appIcon = LoadIcon("AppIcon", SystemInformation.IconSize);
     private readonly Icon trayIcon = LoadIcon("TrayIcon", SystemInformation.SmallIconSize);
+    private readonly Icon trayWarningIcon = LoadIcon("TrayWarningIcon", SystemInformation.SmallIconSize);
     private readonly ContextMenuStrip menu = new();
     private readonly System.Windows.Forms.Timer timer = new() { Interval = 300_000 };
     private readonly System.Windows.Forms.Timer midnight = new();
@@ -44,6 +47,8 @@ internal sealed class TrayApp : ApplicationContext
     private readonly Font metricFont = new("Microsoft YaHei UI", 14);
     private readonly HashSet<string> notified = new();
     private AccountUsage? account;
+    private string? creditsPool;
+    private CreditsDay? creditsDay;
     private TokenUsage? tokens;
     private DateOnly tokenDay;
     private DateTimeOffset? updated;
@@ -187,8 +192,10 @@ internal sealed class TrayApp : ApplicationContext
         var local = UpdateTokensAsync(home, Today);
         try
         {
-            account = await CodexClient.ReadAsync();
+            account = await CodexClient.ReadAsync(IdentifyCreditsPool);
             updated = DateTimeOffset.Now;
+            if (!panel.IsDisposed) icon.Icon = account.HasLowQuota ? trayWarningIcon : trayIcon;
+            RecordCredits(updated.Value, account.Credits);
             failure = null;
             NotifyLowQuota();
         }
@@ -209,6 +216,42 @@ internal sealed class TrayApp : ApplicationContext
         UpdateRefreshButton();
         if (panel.Visible) Render();
         if (tokenDay != Today) await RefreshAsync();
+    }
+
+    private void IdentifyCreditsPool(string? pool)
+    {
+        if (pool == creditsPool) return;
+        creditsPool = pool;
+        creditsDay = null;
+        if (pool is not null)
+        {
+            try
+            {
+                using var settings = Registry.CurrentUser.OpenSubKey(SettingsKey);
+                if (settings?.GetValue("CreditsDay." + pool) is string stored)
+                    creditsDay = JsonSerializer.Deserialize<CreditsDay>(stored);
+            }
+            catch (Exception error) when (error is IOException or UnauthorizedAccessException or System.Security.SecurityException or JsonException)
+            {
+                // A missing or unreadable snapshot starts a new baseline.
+            }
+        }
+        if (!panel.IsDisposed && panel.Visible) Render();
+    }
+
+    private void RecordCredits(DateTimeOffset at, string? balance)
+    {
+        if (creditsPool is not { } pool || CreditsDay.ParseBalance(balance) is not { } amount) return;
+        try
+        {
+            creditsDay = CreditsDay.Observe(creditsDay, at, amount);
+            using var settings = Registry.CurrentUser.CreateSubKey(SettingsKey);
+            settings.SetValue("CreditsDay." + pool, JsonSerializer.Serialize(creditsDay));
+        }
+        catch (Exception error) when (error is IOException or UnauthorizedAccessException or System.Security.SecurityException or OverflowException)
+        {
+            // Keep the in-memory estimate if this profile cannot save settings.
+        }
     }
 
     private async Task UpdateTokensAsync(string home, DateOnly day)
@@ -239,7 +282,7 @@ internal sealed class TrayApp : ApplicationContext
                     var name = WindowName(window.Minutes);
                     if (window.Bucket != "codex") name = window.Bucket + " · " + name;
                     var reset = window.Reset?.ToLocalTime().ToString("MM-dd HH:mm") ?? "未知";
-                    var accent = window.Remaining <= 20 ? theme.Warning : theme.Accent;
+                    var accent = window.IsLow ? theme.Warning : theme.Accent;
                     var key = $"quota/{window.Bucket}/{window.Slot}";
                     var row = AddRow(key, name, theme.Foreground, panel.Font, () => new Label { AutoSize = true });
                     var value = (Label)row.GetControlFromPosition(1, 0)!;
@@ -262,6 +305,16 @@ internal sealed class TrayApp : ApplicationContext
                 }
             }
             AddMetric("credits", "Credits 余额", account?.Credits ?? "暂不可用");
+            var estimate = creditsDay is { } snapshot && snapshot.Last.Date == Today.ToDateTime(TimeOnly.MinValue)
+                ? snapshot : null;
+            AddMetric("daily-credits", "今日已用 Credits（估算）", estimate switch
+            {
+                { HasEstimate: true } => estimate.Estimate.ToString("0.############################", CultureInfo.InvariantCulture),
+                not null => "等待下次刷新",
+                _ => "暂不可用"
+            });
+            if (estimate is not null)
+                AddText("daily-credits-time", $"自 {estimate.First:HH:mm} 起 · 更新于 {estimate.Last:HH:mm}", theme.Muted);
             var today = tokenDay == Today ? tokens : null;
             AddMetric("tokens", "本机今日 tokens", today is { Available: true } observed ? observed.Total.ToString("N0") : "暂不可用");
             if (today is { Available: true } current)
@@ -402,9 +455,9 @@ internal sealed class TrayApp : ApplicationContext
             .Select(w => (Window: w, Key: $"{w.Bucket}/{w.Slot}/{w.Reset?.ToUnixTimeSeconds()}")).ToArray();
         var changed = notified.RemoveWhere(key => long.TryParse(key.AsSpan(key.LastIndexOf('/') + 1), out var reset) &&
                                     reset <= now.ToUnixTimeSeconds());
-        foreach (var entry in active.Where(entry => entry.Window.Reset is null && entry.Window.Remaining > 20))
+        foreach (var entry in active.Where(entry => entry.Window.Reset is null && !entry.Window.IsLow))
             if (notified.Remove(entry.Key)) changed++;
-        var newAlerts = active.Where(entry => entry.Window.Remaining <= 20 && notified.Add(entry.Key)).ToArray();
+        var newAlerts = active.Where(entry => entry.Window.IsLow && notified.Add(entry.Key)).ToArray();
         if (changed > 0 || newAlerts.Length > 0) SaveSettings();
         if (newAlerts.Length == 0) return;
         icon.ShowBalloonTip(5000, "Codex 剩余用量偏低",
@@ -452,6 +505,7 @@ internal sealed class TrayApp : ApplicationContext
             panel.Dispose();
             appIcon.Dispose();
             trayIcon.Dispose();
+            trayWarningIcon.Dispose();
             menu.Dispose();
             titleFont.Dispose();
             metricFont.Dispose();
