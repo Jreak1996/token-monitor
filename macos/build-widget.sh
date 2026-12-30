@@ -1,0 +1,23 @@
+#!/bin/bash
+set -euo pipefail
+cd "$(dirname "$0")"
+export DEVELOPER_DIR=/Applications/Xcode.app/Contents/Developer
+identity="0ADF4371F0D26EC87A1642BC21E7DF229EFD241E"
+bin="$PWD/.build/widget-release"
+mkdir -p "$bin"
+swiftc -O -target arm64-apple-macos13.0 -module-cache-path "$PWD/.build/modules" Sources/CodexUsageMac/*.swift -o "$bin/CodexUsageMac"
+swiftc -O -application-extension -Xlinker -e -Xlinker _NSExtensionMain -framework Foundation -target arm64-apple-macos14.0 -module-cache-path "$PWD/.build/modules" Widget/UsageWidget.swift Sources/CodexUsageMac/SharedSnapshot.swift -o "$bin/UsageWidget"
+app="$PWD/build/widget/Codex Usage.app"
+ext="$app/Contents/PlugIns/UsageWidget.appex"
+mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources" "$ext/Contents/MacOS"
+cp "$bin/CodexUsageMac" "$app/Contents/MacOS/"
+cp Info.plist "$app/Contents/Info.plist"
+cp Resources/AppIcon.icns "$app/Contents/Resources/"
+cp "$bin/UsageWidget" "$ext/Contents/MacOS/"
+cp Widget/Info.plist "$ext/Contents/Info.plist"
+/usr/libexec/PlistBuddy -c 'Set :CFBundleVersion 5' "$app/Contents/Info.plist"
+/usr/libexec/PlistBuddy -c 'Set :CFBundleShortVersionString 1.4.0' "$app/Contents/Info.plist"
+codesign --force --sign "$identity" --entitlements Widget/Entitlements.plist "$ext"
+codesign --force --sign "$identity" --entitlements Widget/AppEntitlements.plist "$app"
+codesign --verify --deep --strict "$app"
+echo "$app"

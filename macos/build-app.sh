@@ -1,0 +1,15 @@
+#!/bin/bash
+set -euo pipefail
+cd "$(dirname "$0")"
+bin_path="$PWD/.build/arm64-release"
+mkdir -p "$bin_path"
+swiftc -O -target arm64-apple-macos13.0 -module-cache-path "$PWD/.build/modules" Sources/CodexUsageMac/*.swift -o "$bin_path/CodexUsageMac"
+app_path="$(pwd)/build/Codex Usage.app"
+mkdir -p "$app_path/Contents/MacOS"
+cp "$bin_path/CodexUsageMac" "$app_path/Contents/MacOS/CodexUsageMac"
+cp Info.plist "$app_path/Contents/Info.plist"
+mkdir -p "$app_path/Contents/Resources"
+cp Resources/AppIcon.icns "$app_path/Contents/Resources/AppIcon.icns"
+codesign --force --sign - "$app_path"
+file "$app_path/Contents/MacOS/CodexUsageMac"
+printf 'App: %s\n' "$app_path"
